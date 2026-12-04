@@ -6,6 +6,7 @@
 // passes through untouched.
 
 const { getSubagentPrompt } = require('./ponytail-instructions');
+const { bindSession, readMode } = require('./ponytail-runtime');
 
 // Claude Code names the prompt `prompt`, Codex `message`.
 const FIELDS = ['prompt', 'message'];
@@ -17,10 +18,15 @@ function finish() {
   if (done) return;
   done = true;
   try {
-    const toolInput = JSON.parse(input.replace(/^﻿/, '')).tool_input || {};
+    const data = JSON.parse(input.replace(/^﻿/, ''));
+    const toolInput = data.tool_input || {};
     const field = FIELDS.find((name) => typeof toolInput[name] === 'string');
-    const prompt = field && getSubagentPrompt(toolInput[field]);
-    if (!prompt) return;
+    // The parent's live level reaches every subagent unless a matcher scopes it (ponytail-subagent.js);
+    // without a session id the level read could be another session's, so the ruleset stays.
+    bindSession(data.session_id);
+    const inherited = data.session_id && !process.env.PONYTAIL_SUBAGENT_MATCHER ? readMode() : null;
+    const prompt = field && getSubagentPrompt(toolInput[field], inherited);
+    if (prompt == null) return;
     process.stdout.write(JSON.stringify({
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',

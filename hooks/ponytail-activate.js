@@ -201,6 +201,20 @@ function subagentLevel(data) {
   }
 }
 
+// T3 Code resumes a session for every follow-up it sends, and the conversation
+// still holds the ruleset unless it compacted since: Claude Code marks a
+// compaction `compact_boundary`, Codex `compacted`.
+// shortcut: a tool output that quotes the ruleset counts as holding it; parse the transcript if that misleads.
+function holdsRuleset(transcriptPath) {
+  try {
+    const text = fs.readFileSync(transcriptPath, 'utf8');
+    const compacted = Math.max(text.lastIndexOf('"subtype":"compact_boundary"'), text.lastIndexOf('"type":"compacted"'));
+    return text.indexOf('You are a lazy senior developer', compacted + 1) !== -1;
+  } catch (e) {
+    return false;
+  }
+}
+
 function finish() {
   if (done) return;
   done = true;
@@ -221,7 +235,11 @@ function finish() {
   // Resuming continues a conversation too (T3 Code resumes its threads after a
   // restart). Only a session id says whose level it is.
   if (source === 'compact') activate(readMode() || 'off');
-  else if (source === 'resume' && sessionId) activate(readMode() || getDefaultMode());
+  else if (source === 'resume' && sessionId) {
+    const mode = readMode() || getDefaultMode();
+    if (mode === 'off' || !holdsRuleset(data.transcript_path)) activate(mode);
+    else try { setMode(mode); } catch (e) { /* flag is best-effort */ }
+  }
   else activate(getDefaultMode());
 }
 

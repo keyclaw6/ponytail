@@ -98,13 +98,16 @@ function getPonytailInstructions(mode) {
 // other prompt.
 const SUBAGENT_LINE = /^\s*[/$@]ponytail(?::ponytail)?(?:[ \t]+(lite|full|ultra))?[ \t]*(?:\r?\n|$)/i;
 
-function getSubagentPrompt(prompt) {
+// `inherited` is the level the subagent gets from its parent anyway (SubagentStart):
+// at that level only the line goes, so the subagent does not get the ruleset twice.
+function getSubagentPrompt(prompt, inherited) {
   const match = typeof prompt === 'string' && prompt.match(SUBAGENT_LINE);
   if (!match) return null;
   // A bare /ponytail switches on at the default level, as in a session.
   const mode = match[1] ? match[1].toLowerCase() : (getDefaultMode() === 'off' ? 'full' : getDefaultMode());
   // Only blank lines after the command go: the task's own indentation stays.
-  return getPonytailInstructions(mode) + '\n\n---\n\n' + prompt.slice(match[0].length).replace(/^(?:[ \t]*\r?\n)+/, '');
+  const task = prompt.slice(match[0].length).replace(/^(?:[ \t]*\r?\n)+/, '');
+  return mode === inherited ? task : getPonytailInstructions(mode) + '\n\n---\n\n' + task;
 }
 
 module.exports = {

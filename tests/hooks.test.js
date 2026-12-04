@@ -989,6 +989,27 @@ for (const [label, extra] of [
   assert.match(hook('ponytail-activate.js', 'R', { source: 'resume' }), /level: lite/, 'resume keeps the level');
   assert.match(hook('ponytail-activate.js', 'R', { source: 'compact' }), /level: lite/, 'and so does a later compaction');
   assert.equal(hook('ponytail-activate.js', 'S', { source: 'resume' }), '', 'a resumed session that never had it stays off');
+
+  // A resume whose conversation still holds the ruleset (T3 Code resumes for
+  // every follow-up) adds no second copy; after a compaction it adds one again.
+  const transcript = path.join(resumeHome, 'R.jsonl');
+  const ruleset = JSON.stringify({ type: 'attachment', content: hook('ponytail-activate.js', 'R', { source: 'resume' }) });
+  assert.match(fs.readFileSync(path.join(root, 'skills', 'ponytail', 'SKILL.md'), 'utf8'), /You are a lazy senior developer/,
+    'the marker the resume check looks for is in the ruleset');
+  for (const [lines, expected, label] of [
+    [[ruleset], '', 'a resume with the ruleset in context adds nothing'],
+    [[ruleset, '{"type":"system","subtype":"compact_boundary"}'], /level: lite/, 'Claude Code: after a compaction it adds the ruleset'],
+    [[ruleset, '{"type":"compacted","payload":{}}'], /level: lite/, 'Codex: after a compaction it adds the ruleset'],
+    [['{"type":"compacted"}', ruleset], '', 'a copy after the compaction counts'],
+  ]) {
+    fs.writeFileSync(transcript, lines.join('\n') + '\n');
+    const out = hook('ponytail-activate.js', 'R', { source: 'resume', transcript_path: transcript });
+    if (expected === '') assert.equal(out, '', label); else assert.match(out, expected, label);
+  }
+  assert.match(hook('ponytail-activate.js', 'R', { source: 'compact', transcript_path: transcript }), /level: lite/,
+    'a compaction always adds it');
+  assert.match(hook('ponytail-activate.js', 'R', { source: 'resume', transcript_path: path.join(resumeHome, 'none.jsonl') }),
+    /level: lite/, 'an unreadable transcript adds it');
 }
 
 // A subagent prompt that starts with /ponytail <level> gets that level's ruleset
@@ -1018,6 +1039,21 @@ for (const [label, extra] of [
   assert.equal(run('ponytail-delegate.js', env, 'not json').stdout, '', 'an unreadable payload is left alone');
   assert.match(JSON.parse(delegate('Agent', { prompt: '/ponytail full\n\n    indented()\n    more()' }).stdout)
     .hookSpecificOutput.updatedInput.prompt, /\n---\n\n    indented\(\)\n    more\(\)$/, 'the task keeps its indentation');
+
+  // A parent that already has the level hands it to the subagent (SubagentStart),
+  // so the line only goes; another level, or a scoping matcher, still gets the ruleset.
+  {
+    const parentEnv = { ...env, PLUGIN_DATA: path.join(temp, 'delegate-parent-data') };
+    run('ponytail-mode-tracker.js', parentEnv, JSON.stringify({ session_id: 'Q', prompt: '/ponytail full' }));
+    const spawn = (prompt, extra = {}) => run('ponytail-delegate.js', { ...parentEnv, ...extra },
+      JSON.stringify({ session_id: 'Q', tool_name: 'Agent', tool_input: { prompt } })).stdout;
+    assert.equal(JSON.parse(spawn('/ponytail full\nTask')).hookSpecificOutput.updatedInput.prompt, 'Task',
+      'the parent\'s own level: only the line goes');
+    assert.match(JSON.parse(spawn('/ponytail ultra\nTask')).hookSpecificOutput.updatedInput.prompt, /^PONYTAIL MODE ACTIVE — level: ultra\n/,
+      'another level still gets its ruleset');
+    assert.match(JSON.parse(spawn('/ponytail full\nTask', { PONYTAIL_SUBAGENT_MATCHER: 'explore' })).hookSpecificOutput.updatedInput.prompt,
+      /^PONYTAIL MODE ACTIVE — level: full\n/, 'with a matcher the subagent may not inherit, so it gets the ruleset');
+  }
 
   // A Claude Code subagent that got its level this way keeps it when it compacts
   // (parent session id plus agent_id); the parent stays off.
