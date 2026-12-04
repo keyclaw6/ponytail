@@ -28,7 +28,7 @@ const {
 const claudeDir = getClaudeDir();
 const settingsPath = path.join(claudeDir, 'settings.json');
 
-function activate(mode) {
+function activate(mode, held) {
   // "off" mode — skip activation entirely, don't write flag or emit rules
   if (mode === 'off') {
     clearMode();
@@ -57,12 +57,13 @@ function activate(mode) {
     // Silent fail -- flag is best-effort, don't block the hook
   }
 
-  // 2. Emit the ponytail ruleset, filtered to the active intensity level.
-  let output = getPonytailInstructions(mode);
+  // 2. Emit the ponytail ruleset, filtered to the active intensity level, unless the
+  // resumed conversation still holds it.
+  let output = held ? '' : getPonytailInstructions(mode);
 
   // 2b. Codebase map: what already exists, so "reuse first" costs no search. Fail open: a map
   // that cannot be built must never block or slow the session start.
-  if (mode !== 'review' && process.env.PONYTAIL_MAP !== '0') try {
+  if (!held && mode !== 'review' && process.env.PONYTAIL_MAP !== '0') try {
     const map = require('./ponytail-map').buildMap(process.cwd());
     if (map) output += '\n\n' + map;
   } catch (e) { /* no map */ }
@@ -163,7 +164,7 @@ function activate(mode) {
     // Silent fail — don't block session start over statusline detection
   }
 
-  try {
+  if (output) try {
     writeHookOutput('SessionStart', mode, output);
   } catch (e) {
     // Silent fail — stdout closed/EPIPE at hook exit must not surface as a hook failure
@@ -201,6 +202,30 @@ function subagentLevel(data) {
   }
 }
 
+// T3 Code resumes a session for every follow-up it sends. The conversation still
+// holds the ruleset when it was delivered since the last compaction (Codex marks
+// one `compacted`, Claude Code `compact_boundary`): by a hook at the live level,
+// as a Codex developer message or a Claude Code attachment, or as Claude Code's
+// load of the /ponytail skill. A record that only names the level, or a tool
+// output quoting the rules, is no delivery.
+function holdsRuleset(transcriptPath, mode) {
+  const rules = 'You are a lazy senior developer';
+  const header = new RegExp('PONYTAIL MODE (?:ACTIVE|CHANGED) — level: ' + mode + '\\b');
+  try {
+    const lines = fs.readFileSync(transcriptPath, 'utf8').split('\n');
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const line = lines[i];
+      if (line.includes('"type":"compacted"') || line.includes('"subtype":"compact_boundary"')) return false;
+      if (!line.includes(rules)) continue;
+      if (line.includes('"isMeta":true')) return true;
+      if (header.test(line) && (line.includes('"role":"developer"') || line.includes('"type":"attachment"'))) return true;
+    }
+  } catch (e) {
+    // No readable transcript: deliver the ruleset.
+  }
+  return false;
+}
+
 function finish() {
   if (done) return;
   done = true;
@@ -221,7 +246,10 @@ function finish() {
   // Resuming continues a conversation too (T3 Code resumes its threads after a
   // restart). Only a session id says whose level it is.
   if (source === 'compact') activate(readMode() || 'off');
-  else if (source === 'resume' && sessionId) activate(readMode() || getDefaultMode());
+  else if (source === 'resume' && sessionId) {
+    const mode = readMode() || getDefaultMode();
+    activate(mode, mode !== 'off' && holdsRuleset(data.transcript_path, mode));
+  }
   else activate(getDefaultMode());
 }
 
