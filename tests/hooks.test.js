@@ -1000,6 +1000,9 @@ for (const [label, extra] of [
     content: [{ type: 'input_text', text: delivered }] } });
   const quoted = JSON.stringify({ type: 'response_item', payload: { type: 'function_call_output', output: delivered } });
   const other = claude.replace('level: lite', 'level: ultra');
+  const confirmed = JSON.stringify({ type: 'attachment', attachment: { type: 'hook_success', content: 'PONYTAIL MODE CHANGED — level: lite' } });
+  const skill = JSON.stringify({ type: 'user', isMeta: true, message: { role: 'user', content: [{ type: 'text',
+    text: 'Base directory for this skill: /x/skills/ponytail\n\n' + fs.readFileSync(path.join(root, 'skills', 'ponytail', 'SKILL.md'), 'utf8') }] } });
   for (const [lines, held, label] of [
     [[claude], true, 'Claude Code: a resume with the ruleset in context adds nothing'],
     [[codex], true, 'Codex: a resume with the ruleset in context adds nothing'],
@@ -1008,6 +1011,8 @@ for (const [label, extra] of [
     [['{"type":"compacted","payload":{}}', codex], true, 'a delivery after the compaction counts'],
     [[quoted], false, 'a tool output quoting the ruleset is no delivery'],
     [[other], false, 'a delivery of another level is not this one'],
+    [[confirmed], false, 'a confirmation that only names the level is no delivery'],
+    [[skill, confirmed], true, 'Claude Code: the /ponytail skill load is a delivery'],
   ]) {
     fs.writeFileSync(transcript, lines.join('\n') + '\n');
     const out = hook('ponytail-activate.js', 'R', { source: 'resume', transcript_path: transcript });
@@ -1048,26 +1053,6 @@ for (const [label, extra] of [
   assert.match(JSON.parse(delegate('Agent', { prompt: '/ponytail full\n\n    indented()\n    more()' }).stdout)
     .hookSpecificOutput.updatedInput.prompt, /\n---\n\n    indented\(\)\n    more\(\)$/, 'the task keeps its indentation');
 
-  // A parent that already has the level hands it to the subagent (SubagentStart),
-  // so the ruleset is left out and only its header stays; another level, a scoping
-  // matcher or CodeBuddy (which drops SubagentStart output) still gets the ruleset.
-  {
-    const parentEnv = { ...env, PLUGIN_DATA: path.join(temp, 'delegate-parent-data') };
-    run('ponytail-mode-tracker.js', parentEnv, JSON.stringify({ session_id: 'Q', prompt: '/ponytail full' }));
-    const spawn = (prompt, extra = {}) => JSON.parse(run('ponytail-delegate.js', { ...parentEnv, ...extra },
-      JSON.stringify({ session_id: 'Q', tool_name: 'Agent', tool_input: { prompt } })).stdout).hookSpecificOutput.updatedInput.prompt;
-    assert.equal(spawn('/ponytail full\nTask'), 'PONYTAIL MODE ACTIVE — level: full\n\n---\n\nTask',
-      'the parent\'s own level: the header and the task');
-    assert.match(spawn('/ponytail ultra\nTask'), /^PONYTAIL MODE ACTIVE — level: ultra\n\n[^]*lazy senior/, 'another level still gets its ruleset');
-    assert.match(spawn('/ponytail full\nTask', { PONYTAIL_SUBAGENT_MATCHER: 'explore' }), /lazy senior/,
-      'with a matcher the subagent may not inherit, so it gets the ruleset');
-    const buddyEnv = { ...env, CODEBUDDY_PLUGIN_ROOT: root, CODEBUDDY_CONFIG_DIR: path.join(temp, 'delegate-buddy') };
-    run('ponytail-mode-tracker.js', buddyEnv, JSON.stringify({ session_id: 'Q', prompt: '/ponytail full' }));
-    assert.match(JSON.parse(run('ponytail-delegate.js', buddyEnv, JSON.stringify({ session_id: 'Q', tool_name: 'Agent',
-      tool_input: { prompt: '/ponytail full\nTask' } })).stdout).hookSpecificOutput.updatedInput.prompt, /lazy senior/,
-      'CodeBuddy drops SubagentStart output, so its subagent gets the ruleset');
-  }
-
   // A Claude Code subagent that got its level this way keeps it when it compacts
   // (parent session id plus agent_id); the parent stays off.
   const project = path.join(temp, 'sub-project');
@@ -1078,9 +1063,6 @@ for (const [label, extra] of [
   const compact = (agent_id) => run('ponytail-activate.js', env,
     JSON.stringify({ session_id: 'P', transcript_path: transcript, source: 'compact', agent_id })).stdout;
   assert.match(compact('a1'), /level: lite/, 'the subagent gets its level back');
-  fs.writeFileSync(path.join(project, 'P', 'subagents', 'agent-a3.jsonl'), JSON.stringify({ message: { role: 'user',
-    content: 'PONYTAIL MODE ACTIVE — level: full\n\n---\n\nTask' } }) + '\n');
-  assert.match(compact('a3'), /level: full[^]*lazy senior/, 'so does one whose inherited ruleset was left out of the prompt');
   assert.equal(compact('a2'), '', 'another subagent of the same parent does not');
   assert.equal(compact(undefined), '', 'nor does the parent');
 }

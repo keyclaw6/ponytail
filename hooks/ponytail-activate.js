@@ -203,19 +203,22 @@ function subagentLevel(data) {
 }
 
 // T3 Code resumes a session for every follow-up it sends. The conversation still
-// holds the ruleset when a hook delivered this level since the last compaction:
-// Codex records a delivery as a developer message, Claude Code as an attachment,
-// and marks a compaction `compacted` and `compact_boundary`.
+// holds the ruleset when it was delivered since the last compaction (Codex marks
+// one `compacted`, Claude Code `compact_boundary`): by a hook at the live level,
+// as a Codex developer message or a Claude Code attachment, or as Claude Code's
+// load of the /ponytail skill. A record that only names the level, or a tool
+// output quoting the rules, is no delivery.
 function holdsRuleset(transcriptPath, mode) {
+  const rules = 'You are a lazy senior developer';
+  const header = new RegExp('PONYTAIL MODE (?:ACTIVE|CHANGED) — level: ' + mode + '\\b');
   try {
-    const header = 'PONYTAIL MODE ACTIVE — level: ' + mode;
-    const changed = 'PONYTAIL MODE CHANGED — level: ' + mode;
     const lines = fs.readFileSync(transcriptPath, 'utf8').split('\n');
     for (let i = lines.length - 1; i >= 0; i--) {
       const line = lines[i];
       if (line.includes('"type":"compacted"') || line.includes('"subtype":"compact_boundary"')) return false;
-      if ((line.includes(header) || line.includes(changed)) &&
-        (line.includes('"role":"developer"') || line.includes('"type":"attachment"'))) return true;
+      if (!line.includes(rules)) continue;
+      if (line.includes('"isMeta":true')) return true;
+      if (header.test(line) && (line.includes('"role":"developer"') || line.includes('"type":"attachment"'))) return true;
     }
   } catch (e) {
     // No readable transcript: deliver the ruleset.
@@ -245,7 +248,7 @@ function finish() {
   if (source === 'compact') activate(readMode() || 'off');
   else if (source === 'resume' && sessionId) {
     const mode = readMode() || getDefaultMode();
-    activate(mode, holdsRuleset(data.transcript_path, mode));
+    activate(mode, mode !== 'off' && holdsRuleset(data.transcript_path, mode));
   }
   else activate(getDefaultMode());
 }
