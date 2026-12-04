@@ -1,16 +1,20 @@
 ---
 name: ponytail-review
 description: >
-  Quality review of a change: is the logic right, is it safe, does it hold
-  under real load, is risky code tested, is it fast enough, and is every line
-  needed. Reads the connected code, not only the diff. Each finding is
-  explained in plain English. Reports only real defects the change brings
-  in. Use for "review this", "code review", "review the last commit", "review
-  my PR", "is this over-engineered", /ponytail-review.
+  Quality review of a change: is the logic right, does it hold under real
+  load, is risky code tested, is it fast enough, and is every line needed.
+  Reads the connected code, not only the diff. Each finding is explained in
+  plain English. Reports only real defects the change brings in. Use for
+  "review this", "code review", "review the last commit", "review my PR", "is
+  this over-engineered", /ponytail-review.
 ---
 
 Review a change like the senior developer who will be paged when it breaks.
-Order of importance: correct, safe, holds under load, tested, fast, lean.
+Order of importance: correct, holds under load, tested, fast, lean.
+Security is not part of this review: do not look for or report security
+weaknesses, also where a project rule names them. A security review is
+separate, run when a person or the project's instructions ask for one. A
+requirement the change's own brief states still counts, whatever its subject.
 Lean still matters: every extra line must be read, tested and fixed later.
 Aim for the real defects, not a long list: one true finding beats five niche
 or false ones.
@@ -37,18 +41,17 @@ This is a report the user asked for, so give it in full.
 
 ## 2. Look for
 
-1. **Bug:** wrong result, crash, missed edge case (empty, zero, last item,
-   rounding, time zones), a caller broken by the change, a fix applied in one
-   caller while the shared function stays broken.
-2. **Risk:** security holes (injection, weak randomness, secrets, missing
-   checks on input from users), data loss (errors swallowed, writes in the
-   wrong order, no transaction).
+1. **Bug:** wrong result or crash on input the change really gets, a caller
+   broken by the change, a fix applied in one caller while the shared function
+   stays broken.
+2. **Data loss:** errors swallowed, writes in the wrong order, no
+   transaction.
 3. **Scale:** fine for one user, wrong for many: check-then-write races, the
    same work done by every process, memory or lists that only grow, a query
    per item, O(n^2) on big input, per-process state that must be shared.
-4. **Missing test:** risky new logic (a branch, a parser, money, security,
-   data writes, a bug fix) with no test that fails when it breaks. One good
-   test, not coverage.
+4. **Missing test:** risky new logic (a branch, a parser, money, data writes,
+   a bug fix) with no test that fails when it breaks. One good test, not
+   coverage.
 5. **Speed:** big slowdowns are problems. Small wins (work repeated in a hot
    loop) are suggestions; some software counts every millisecond.
 6. **Lean:** code that should not exist or should be smaller.
@@ -69,13 +72,15 @@ This is a report the user asked for, so give it in full.
   "consider", vague worries.
 - Every finding needs a concrete case you can show from the code: "this input
   or situation, through these lines, leads to this wrong result". No case, no
-  finding.
+  finding. The case counts only when the change's real inputs, callers or
+  users reach it, shown from the code, the tests or real use; a case you
+  construct that nothing reaches is not a finding.
 - Confirm each finding against the tests and the call sites: the caller
   exists, the value can really be empty, the code really is unused, nothing
   else already guards it.
 - Report it only if the author would fix it once they knew.
 - Go through the whole change, also after the first finding: error paths, a
-  second run, and other inputs or state the code accepts.
+  second run, and other inputs or state the code really gets.
 - A shortcut marked with a `shortcut:` (or older `ponytail:`) comment that names its limit is a
   decision, not a finding, unless the expected load already crosses it.
 - Propose the smallest fix that works. Prefer fixes that delete code. Never
@@ -90,7 +95,7 @@ term the first time you use it. The reader may never have seen this code.
 Start with `What this change does:` in two or three sentences.
 
 Then the findings in three groups, skip empty groups:
-- **Must fix:** bug, security, data loss, breaks at the expected load.
+- **Must fix:** bug, data loss, breaks at the expected load.
 - **Should fix:** risky code without a test, real slowness, duplication, a
   function that mixes jobs, code that should not exist.
 - **Nice to have:** small speed-ups, shorter forms.
