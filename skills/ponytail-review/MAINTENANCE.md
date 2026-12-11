@@ -4,11 +4,19 @@ Fork-only record; ponytail's normal use never opens it.
 
 ## Owner decisions in force
 
-1. **The agents' one code review skill** (2026-11-17, D406, D407). Precision
-   rules: only defects the change brings in, a concrete case shown from the
-   code, nothing invented, finding nothing is a fine result; no deeper mode and
-   no testing.
-2. **No security in the ordinary review; no constructed edge cases**
+1. **Superseded model visibility — code review merged into core `review`**
+   (2026-12-11, D761 in `keyclaw6/ryote-os` `brain.md`, Kristian in T3 session
+   `73b98eff-6244-4ca6-8801-ff39c275b859`): "please combine the two review
+   skills and just name it 'review'". Supersedes D406's visibility carve-out
+   for `ponytail-review` and refines D407: its senior-dev code review checklist
+   moved into `keyclaw6/agent-company-core`'s unified `review` skill
+   (`skills/review/references/code-review.md`), and `ponytail-review` is now
+   hidden from model discovery like the other five Ponytail skills (still
+   available if a person runs `/ponytail-review` manually).
+2. **Precision rules** (2026-11-17, D406, D407). Only defects the change brings
+   in, a concrete case shown from the code, nothing invented, finding nothing
+   is a fine result; no deeper mode and no testing.
+3. **No security in the ordinary review; no constructed edge cases**
    (2026-12-04, Kristian, verbatim in
    `keyclaw6/bot-ops@ead650aa:lead/maintenance/stop-gate-20261204-evidence/REQUEST.md`): "the review
    prompt should be created in such a way that it does not tell the agent to
@@ -18,7 +26,7 @@ Fork-only record; ponytail's normal use never opens it.
    review does not concern itself about security at all". Claude Code's
    built-in `security-review` stays for that separate review (D401); when it
    runs is the owner's to decide, so this skill adds no trigger for it.
-3. **Test authoring and refutation gate** (2026-12-11, Kristian in T3 session
+4. **Test authoring and refutation gate** (2026-12-11, Kristian in T3 session
    `73b98eff-6244-4ca6-8801-ff39c275b859`): approved adding a concise write-time
    and review-time test quality gate across `ponytail` and `ponytail-review`
    (paired with the new core `prune-tests` skill): test real behavior rather
@@ -32,6 +40,10 @@ Fork-only record; ponytail's normal use never opens it.
 
 ## Watch
 
+- 2026-12-11: keep `skills/ponytail-review/SKILL.md` hidden across all hosts
+  after upstream merges. `keyclaw6/agent-company-core`'s
+  `skills/review/references/code-review.md` is the canonical code-review method;
+  this hidden manual copy may lag unless explicitly synced.
 - 2026-12-04: whether reviews on real changes stop raising constructed cases
   and security notes while still catching wrong results, crashes and data loss
   on real inputs. Look at the next reviews agents run with 5.1.5.
@@ -47,6 +59,37 @@ Fork-only record; ponytail's normal use never opens it.
 ## Log
 
 Newest first.
+
+### 2026-12-11 — `ponytail-review` hidden from model discovery; code review merged into core `review` (D761, 5.1.11)
+
+- **Why:** owner decision D761 (decision 1 above). Keeping `ponytail-review`
+  visible alongside the new unified core `review` skill would offer models two
+  competing code review skills.
+- **Change:** added `disable-model-invocation: true` to
+  `skills/ponytail-review/SKILL.md` frontmatter and set
+  `allow_implicit_invocation: false` in
+  `skills/ponytail-review/agents/openai.yaml`; updated
+  `tests/grok-plugin.test.js` and `tests/opencode-plugin.test.js` so all six
+  skills stay hidden from model auto-invocation (explicit `/ponytail-review`
+  still works); bumped version 5.1.10 → 5.1.11 across the eight plugin
+  manifests so Claude Code updates installed copies. Paired with
+  `keyclaw6/agent-company-core` (`skills/review/`) and `keyclaw6/dotfiles`
+  (`install-ponytail.py` and `PONYTAIL.md`).
+- **Checked:** Medium tier (reviewed together with `keyclaw6/agent-company-core`
+  `skills/review/`; Codex unavailable on 0% weekly quota until 2026-12-12 08:48
+  UTC, so both independent reviewers per round are cross-family Claude Opus 5.5
+  `high`). Unit/structural: `node scripts/build-openclaw-skills.js`,
+  `node scripts/check-rule-copies.js` (10 invariants OK), `npm test` (133/133 +
+  28/28 pass), `check_skill.py --require-record --diff HEAD skills/ponytail-review`
+  OK. Round 1 (`ponytail.diff` `afbed9d8`): R1-A and R1-B flagged missing D761
+  in `brain.md` (fixed at `keyclaw6/ryote-os@0f1cdd9a`), `install-ponytail.py`
+  publish ordering (`VISIBLE_SKILL` removal scheduled in the paired Dotfiles
+  commit immediately after publishing), and placeholder `Checked:` text. Round 2
+  (`ponytail.diff` `1d6b2bb6`): R2-B `CLEAN ENOUGH: yes`; R2-A flagged zero
+  Ponytail defects (only a core `SKILL.md` wording fix and optional canonical-sync
+  Watch wording, both updated post-R2 at the Medium two-round bound without a
+  third review). No live behavioral replay run.
+- **Watch:** see `## Watch` above.
 
 ### 2026-12-11 — `ponytail` & `ponytail-review` §2, §4 — test authoring and refutation gate (5.1.10)
 
