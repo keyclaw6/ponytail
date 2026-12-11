@@ -103,7 +103,9 @@ def _fallback_instructions(mode: str) -> str:
         "fixtures) and what it could break for users. First rung that works: skip what "
         "is not needed, reuse what the codebase has, stdlib or platform, installed "
         "dependency, one readable line, then minimum code. No unrequested abstractions, "
-        "wrappers, options or boilerplate. Never cut trust-boundary validation, "
+        "wrappers, options or boilerplate. Test real behavior, not internals: don't mock "
+        "the behavior under test or add test-only production seams, and prove bug-fix or "
+        "invariant tests fail for the intended reason against the broken state. Never cut trust-boundary validation, "
         "data-loss handling, security, accessibility or anything asked for."
     )
 
@@ -118,7 +120,7 @@ def build_injected_context(mode: str | None = None) -> str:
             body = REVIEW_SKILL.read_text(encoding="utf-8")
             return f"PONYTAIL MODE ACTIVE — level: review\n\n{_strip_frontmatter(body)}"
         except OSError:
-            return "PONYTAIL MODE ACTIVE — level: review. Review the diff for bugs, risks, load, missing tests, speed and bloat; explain each finding in plain English."
+            return "PONYTAIL MODE ACTIVE — level: review. Review the diff for bugs, data loss, load, missing or fake tests (including a claimed regression or invariant test that would still pass on the broken code, self-mocking, or test-only seams), speed and bloat (leave security out); explain each finding in plain English."
 
     effective = _normalize_runtime_mode(configured) or DEFAULT_MODE
     try:

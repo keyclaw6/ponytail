@@ -18,6 +18,13 @@ Fork-only record; ponytail's normal use never opens it.
    review does not concern itself about security at all". Claude Code's
    built-in `security-review` stays for that separate review (D401); when it
    runs is the owner's to decide, so this skill adds no trigger for it.
+3. **Test authoring and refutation gate** (2026-12-11, Kristian in T3 session
+   `73b98eff-6244-4ca6-8801-ff39c275b859`): approved adding a concise write-time
+   and review-time test quality gate across `ponytail` and `ponytail-review`
+   (paired with the new core `prune-tests` skill): test real behavior rather
+   than internals or mocking the behavior under test, no test-only production
+   seams, and prove bug-fix or invariant tests fail for the intended reason
+   against the broken state before accepting them.
 
 ## Rejected
 
@@ -40,6 +47,13 @@ Fork-only record; ponytail's normal use never opens it.
 ## Log
 
 Newest first.
+
+### 2026-12-11 — `ponytail` & `ponytail-review` §2, §4 — test authoring and refutation gate (5.1.10)
+
+- **Why:** owner decision 3 above. Companion to the new `keyclaw6/agent-company-core` `prune-tests` skill so low-value mock tautologies, test-only production seams and unrefuted regression tests are caught at write time and review time instead of accumulating.
+- **Change:** `skills/ponytail/SKILL.md` (and `AGENTS.md`, `hooks/ponytail-instructions.js`, `__init__.py` fallback, compact rule copies, `.openclaw/skills/ponytail/SKILL.md`): added one bullet after the test reflex requiring real-behavior tests without mocking the behavior under test or adding test-only production seams (exports, flags or hooks), and proving bug-fix/invariant tests fail for the intended reason against the broken state before accepting them. `skills/ponytail-review/SKILL.md` §2 item 4 & §4 `Should fix` (and `commands/ponytail-review.toml`, `.opencode/command/ponytail-review.md`, `__init__.py` review fallback, `.openclaw/skills/ponytail-review/SKILL.md`): widened "Missing test" to "Missing or fake test" flagging new tests that mock the behavior they assert, echo production logic, rely on a test-only production seam, or — when claiming to catch a regression or invariant violation — would still pass on the broken code, while keeping §4 `Should fix` concise ("risky code without a real test") and leaving security out. Added paired `skills/ponytail/MAINTENANCE.md`. Version bumped 5.1.9 → 5.1.10.
+- **Checked:** Medium tier. Unit/structural: `node scripts/build-openclaw-skills.js`, `node scripts/check-rule-copies.js` (10 invariants OK), `npm test` (133/133 + 28/28 tests pass), and `check_skill.py --require-record` on both `ponytail` and `ponytail-review` (OK). Independent cross-family read-only review, two rounds (GPT-6.2 Sol `high` + Claude Opus 5.5 `high`): Round 1 both `CLEAN ENOUGH: no` — taken: replaced "not mocks or internals" with "not internals: don't mock the behavior under test or add test-only production seams", replaced uncheckable "was not proven failing pre-fix" in review with diff-checkable wording, simplified §4 `Should fix`, aligned Hermes `__init__.py` fallbacks, added `skills/ponytail/MAINTENANCE.md`; Round 2 Opus `CLEAN ENOUGH: yes` (aligned owner decision 3 paraphrase and `ponytail/MAINTENANCE.md` fields), Sol `CLEAN ENOUGH: no` on two residual items (require "for the intended reason" at write time, scope review counterfactual to claimed regression/invariant tests, and carry refutation into Hermes review fallback) — all fixed and retested at the Medium two-round bound without a third independent review. No live coding replay yet (see `## Watch`).
+- **Watch:** whether coding sub-agents follow the refutation check without slowing trivial edits ("Trivial changes need none" kept intact), and whether `ponytail-review` flags genuinely vacuous new tests without reopening pre-existing tests.
 
 ### 2026-12-04 — SKILL.md §intro, §2, §3, §4 — security out, only reachable cases count
 

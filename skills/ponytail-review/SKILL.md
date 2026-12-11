@@ -49,9 +49,11 @@ This is a report the user asked for, so give it in full.
 3. **Scale:** fine for one user, wrong for many: check-then-write races, the
    same work done by every process, memory or lists that only grow, a query
    per item, O(n^2) on big input, per-process state that must be shared.
-4. **Missing test:** risky new logic (a branch, a parser, money, data writes,
-   a bug fix) with no test that fails when it breaks. One good test, not
-   coverage.
+4. **Missing or fake test:** risky new logic (a branch, a parser, money, data writes,
+   a bug fix) with no test that fails when it breaks, or a new test that mocks the
+   behavior it asserts, echoes production logic, relies on a test-only production seam
+   (export, flag or hook), or — when claiming to catch a regression or invariant
+   violation — would still pass on the broken code. One good test, not coverage.
 5. **Speed:** big slowdowns are problems. Small wins (work repeated in a hot
    loop) are suggestions; some software counts every millisecond.
 6. **Lean:** code that should not exist or should be smaller.
@@ -96,7 +98,7 @@ Start with `What this change does:` in two or three sentences.
 
 Then the findings in three groups, skip empty groups:
 - **Must fix:** bug, data loss, breaks at the expected load.
-- **Should fix:** risky code without a test, real slowness, duplication, a
+- **Should fix:** risky code without a real test, real slowness, duplication, a
   function that mixes jobs, code that should not exist.
 - **Nice to have:** small speed-ups, shorter forms.
 
